@@ -8,10 +8,14 @@ async function sePeticion(p,signal){return fetch(API_URL,{method:'POST',headers:
 async function seFetch(action,opts={}){
   if(!seActivo()) throw new Error('Sesión no activa');
   const ses=seSesion;
-  const r=await sePeticion({action,datos:opts.datos,token:ses.token,dispositivo:seDispositivo},opts.signal);
-  if(!r.ok) throw new Error('HTTP '+r.status);
+  const inicio=performance.now();
+  let r;
+  try {r=await sePeticion({action,datos:opts.datos,token:ses.token,dispositivo:seDispositivo},opts.signal);}
+  catch(e){seMonEvento('RED');throw e;}
+  if(performance.now()-inicio>3000)seMonEvento('LENTITUD');
+  if(!r.ok) {seMonEvento('RED');throw new Error('HTTP '+r.status);}
   const d=await r.clone().json();
-  if(d.auth===false){if(seSesion===ses)seCerrar(d.mensaje||'Acceso revocado');throw new Error('Acceso no autorizado');}
+  if(d.auth===false){seMonEvento('ACCESO_DENEGADO');if(seSesion===ses)seCerrar(d.mensaje||'Acceso revocado');throw new Error('Acceso no autorizado');}
   if(!d.ok && d.mensaje==='Error de servicio') throw new Error(d.mensaje);
   return r;
 }
@@ -765,6 +769,7 @@ function seInicio(){
       }
       catch(error) {
 
+        seMonEvento('ALMACENAMIENTO');
         console.error(
           "Error actualizando pendientes:",
           error
@@ -2214,6 +2219,7 @@ function seInicio(){
                   "\nHora: " + (data.hora || asistencia.hora) + "\nEstado: " + (data.estatus || asistencia.estatus), duplicadoReal ? "error" : "success");
               }
             } else {
+              seMonEvento('SYNC_REVISION');
               registrosEnRevision.add(asistencia.id);
               requierenRevision++;
               console.warn("Asistencia pendiente de revisión:", asistencia.id);
@@ -2403,6 +2409,7 @@ function seInicio(){
             boton.textContent = "Escanear siguiente alumno";
           }
         } catch (error) {
+          seMonEvento('CAMARA');
           console.error("Error iniciando camara:", error);
           try { await instancia.clear(); } catch (_) {}
           if (scanner === instancia) scanner = null;
@@ -2995,3 +3002,18 @@ async function seleccionarAlumnoSinCredencial(grupo, sexo) {
     const cancelar=document.createElement('button'); cancelar.textContent='Cancelar';cancelar.onclick=()=>cerrar(null);panel.append(cancelar);panel.addEventListener('cancel',e=>{e.preventDefault();cerrar(null);});document.body.append(panel);panel.showModal();mostrar();
   });
 }
+
+// Telemetría agregada, sin identificadores de alumnos ni secretos.
+const SE_MON_KEY='asistenciaQR.mon.v1';
+let seMonBusy=false;
+function seMonLeer(){try{return JSON.parse(localStorage.getItem(SE_MON_KEY)||'{}')||{};}catch(_){return {};}}
+function seMonEvento(tipo){try{const m=seMonLeer();m[tipo]=Math.min(10000,(Number(m[tipo])||0)+1);localStorage.setItem(SE_MON_KEY,JSON.stringify(m));}catch(_){}}
+async function seMonEnviar(){
+ if(seMonBusy||!seActivo()||!db||document.hidden||!navigator.onLine||procesando||sincronizando)return;
+ seMonBusy=true;const ses=seSesion,c=new AbortController(),t=setTimeout(()=>c.abort(),12000);
+ try{const eventos=seMonLeer(), pendientes=(await obtenerPendientes()).length;
+ const r=await sePeticion({action:'monitoreo',token:ses.token,dispositivo:seDispositivo,datos:{eventos,pendientes}},c.signal);
+ const d=await r.json();if(r.ok&&d.ok){const actual=seMonLeer();for(const k of Object.keys(eventos))actual[k]=Math.max(0,(actual[k]||0)-eventos[k]);localStorage.setItem(SE_MON_KEY,JSON.stringify(actual));}
+ }catch(_){}finally{clearTimeout(t);seMonBusy=false;}
+}
+setInterval(()=>void seMonEnviar(),60000);
