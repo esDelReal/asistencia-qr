@@ -39,7 +39,7 @@ function seInicio(){
   registrarServiceWorker();
   try {seDispositivo=localStorage.getItem('seDispositivo')||Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');localStorage.setItem('seDispositivo',seDispositivo);}catch(e){document.getElementById('seMensaje').textContent='Almacenamiento local no disponible';return;}
   document.getElementById('seForm').addEventListener('submit',async e=>{
-    e.preventDefault();const f=e.currentTarget,b=e.submitter,m=document.getElementById('seMensaje');if(!b||seInicioEnCurso)return;const action=b.value,pin=f.elements.pin.value;f.elements.pin.value='';
+    e.preventDefault();const f=e.currentTarget,b=e.submitter,m=document.getElementById('seMensaje');if(!b||seInicioEnCurso||seUpdateAplicando)return;const action=b.value,pin=f.elements.pin.value;f.elements.pin.value='';
     for(const x of f.querySelectorAll('button'))x.disabled=true;
     const c=new AbortController(), timer=setTimeout(()=>c.abort(),45000);
     try{
@@ -1973,7 +1973,7 @@ function seInicio(){
     async function procesarQR(
       idQR
     ) {
-      if (!seActivo() || !datosInicialesListos) return;
+      if (seUpdateAplicando || !seActivo() || !datosInicialesListos) return;
 
       /*
        * Evita que el mismo QR sea procesado
@@ -2161,7 +2161,7 @@ function seInicio(){
        ===================================================== */
 
     async function sincronizarPendientes() {
-      if (!seActivo()) return;
+      if (seUpdateAplicando || !seActivo()) return;
       if (sincronizando || !navigator.onLine || !db) {
         await actualizarPendientes();
         return;
@@ -2554,7 +2554,7 @@ function seInicio(){
 
 
     function manejarTeclaDelLector(evento) {
-      if (!seActivo()) return;
+      if (seUpdateAplicando || !seActivo()) return;
 
       const destino = evento.target;
 
@@ -2791,24 +2791,17 @@ function seInicio(){
        ===================================================== */
 
     function registrarServiceWorker() {
-
-      if (
-        "serviceWorker" in navigator &&
-        location.protocol === "https:"
-      ) {
-
-        navigator.serviceWorker.register("./service-worker.js")
-          .catch(function(error) {
-            console.warn(
-              "No se pudo registrar el service worker:",
-              error
-            );
-          });
-
-      }
-
+      if (seUpdateRegistro || !('serviceWorker' in navigator) || location.protocol !== 'https:') return;
+      seUpdateRegistro = navigator.serviceWorker.register('./service-worker.js', {updateViaCache:'none'}).then(reg => {
+        reg.addEventListener('updatefound', () => {
+          const w = reg.installing;
+          if(w) w.addEventListener('statechange', () => { if(w.state === 'installed') seUpdateAviso(reg); });
+        });
+        seUpdateAviso(reg);
+        void seUpdateBuscar();
+        return reg;
+      }).catch(error => { seUpdateRegistro=null; console.warn('Service Worker:',error); return null; });
     }
-
 
     /* =====================================================
        ACTUALIZACIÓN EN SEGUNDO PLANO
@@ -3017,3 +3010,47 @@ async function seMonEnviar(){
  }catch(_){}finally{clearTimeout(t);seMonBusy=false;}
 }
 setInterval(()=>void seMonEnviar(),60000);
+
+// Actualización coordinada: nunca elimina IndexedDB ni almacenamiento de sesión.
+let seUpdateRegistro=null, seUpdateBuscando=false, seUpdateAplicando=false;
+let seUpdateCambio=false, seUpdateControlInicial=!!navigator.serviceWorker?.controller;
+function seUpdateHorarioProtegido(){
+  try {
+    const partes=new Intl.DateTimeFormat('en-GB',{timeZone:'America/Mexico_City',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date());
+    const m=Number(partes.find(x=>x.type==='hour').value)*60+Number(partes.find(x=>x.type==='minute').value);
+    return m>=825 && m<=870;
+  }catch(_){return true;}
+}
+function seUpdateSeguro(){return navigator.onLine&&!document.hidden&&!seUpdateHorarioProtegido()&&!procesando&&!sincronizando&&!procesandoColaLector&&!COLA_LECTOR.length&&!bufferLector&&!seInicioEnCurso&&!actualizacionFondoEnCurso&&!revisionConexionEnCurso&&!consultaResumen&&!camaraIniciando&&!recuperacionEnCurso&&!recuperandoCamara&&!cambiandoModo&&!seMonBusy&&!document.querySelector('dialog[open]')&&!document.querySelector('#seForm button:disabled')&&!document.querySelector('#seForm input:focus');}
+function seUpdateAviso(reg){const el=document.getElementById('seUpdateAviso');if(el)el.hidden=!(reg?.waiting||seUpdateCambio||seUpdateAplicando);}
+async function seUpdateBuscar(){
+ if(seUpdateBuscando||!navigator.onLine||document.hidden||!seUpdateRegistro)return;
+ seUpdateBuscando=true;
+ try{const reg=await seUpdateRegistro;if(reg){await reg.update();seUpdateAviso(reg);}}catch(_){}finally{seUpdateBuscando=false;}
+}
+async function seUpdateIntentar(){
+ if(seUpdateAplicando||!seUpdateRegistro||!seUpdateSeguro())return;
+ const reg=await seUpdateRegistro;
+ if(!reg||(!reg.waiting&&!seUpdateCambio)||!seUpdateSeguro())return;
+ seUpdateAplicando=true;seUpdateAviso(reg);
+ try{
+   await detenerCamara();
+   if(seUpdateCambio){location.reload();return;}
+   if(!reg.waiting){seUpdateAplicando=false;return;}
+   reg.waiting.postMessage({type:'SKIP_WAITING'});
+   setTimeout(()=>{if(seUpdateAplicando){seUpdateAplicando=false;if(seActivo()&&!seSoloLector)void iniciarCamara();}},15000);
+ }catch(_){seUpdateAplicando=false;if(seActivo()&&!seSoloLector)void iniciarCamara();}
+}
+if('serviceWorker' in navigator){
+ navigator.serviceWorker.addEventListener('controllerchange',()=>{
+   if(!seUpdateControlInicial){seUpdateControlInicial=true;return;}
+   seUpdateCambio=true;
+   if(seUpdateAplicando){location.reload();return;}
+   void seUpdateIntentar();
+ });
+ window.addEventListener('online',()=>void seUpdateBuscar());
+ window.addEventListener('pageshow',()=>void seUpdateBuscar());
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)void seUpdateBuscar();});
+ setInterval(()=>void seUpdateBuscar(),300000);
+ setInterval(()=>void seUpdateIntentar(),5000);
+}
