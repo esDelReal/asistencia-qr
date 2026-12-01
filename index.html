@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; media-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="theme-color" content="#0f172a">
   <meta name="description" content="Control de asistencia mediante códigos QR">
   <link rel="manifest" href="./manifest.json">
@@ -13,7 +14,7 @@
   <link rel="stylesheet" href="./estilos.css">
 </head>
 <body>
-  <section id="seAcceso" class="se-acceso"><h1>Asistencia QR · V.SE</h1><p>Acceso exclusivo para operadores autorizados</p><form id="seForm"><label>Nombre completo (solo alta)<input name="nombre" maxlength="100" autocomplete="name"></label><label>Usuario<input name="usuario" required maxlength="40" autocomplete="username"></label><label>PIN de seis dígitos<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="current-password"></label><button type="submit" value="login">Iniciar sesión</button><button type="submit" value="alta">Solicitar acceso</button></form><p id="seMensaje" role="status"></p></section><main class="app" hidden>
+  <section id="seAcceso" class="se-acceso"><h1>Asistencia QR · V.SE</h1><p>Acceso exclusivo para operadores autorizados</p><form id="seForm"><label hidden>Nombre completo<input name="nombre" maxlength="100" autocomplete="name"></label><label>Usuario<input name="usuario" required maxlength="40" autocomplete="username"></label><label>PIN de seis dígitos<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="current-password"></label><button id="seLogin" type="submit" value="login">Iniciar sesión</button><button id="seAlta" type="submit" value="alta" hidden>Solicitar acceso</button><button id="seCambiar" type="button">Registrar usuario nuevo</button></form><p id="seMensaje" role="status"></p></section><main class="app" hidden>
     <header class="header"><div class="header-row">
       <div><h1 class="title">Secundaria N° 101 "Ludwig Van Beethoven"</h1><p class="subtitle">Control de Asistencia</p></div>
       <div id="connectionStatus" class="connection"><span class="connection-dot"></span><span id="connectionText">Conectado</span></div>
@@ -34,7 +35,7 @@
       <div class="modo-compacto"><label for="scanModeToggle">Modo rápido</label><input id="scanModeToggle" type="checkbox" role="switch" aria-describedby="scanModeHelp"></div>
       <p id="scanModeHelp" class="scan-mode-help">Normal: detiene la cámara después de cada lectura.</p>
       <div class="camera-wrapper"><div id="reader"></div></div>
-      <button id="cameraButton" class="sync-button" type="button" onclick="reanudarEscaneo()">Escanear siguiente alumno</button>
+      <button id="cameraButton" class="sync-button" type="button">Escanear siguiente alumno</button>
       <button id="recoverCameraButton" class="recover-button" type="button">Reiniciar cámara</button>
       <div id="resultado" class="result" role="status" aria-live="polite">
         <div><div class="result-icon">📷</div><div class="result-title">Esperando código QR</div><div class="result-detail">Coloca el código dentro del recuadro</div></div>
