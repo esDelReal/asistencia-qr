@@ -1,4 +1,4 @@
-const CACHE_NAME = "asistencia-qr-vse-integral-1";
+const CACHE_NAME = "asistencia-qr-vse-monitoreo-1";
 const CORE = ["./", "./index.html", "./estilos.css", "./app.js", "./lib/html5-qrcode.mim.js"];
 const OPTIONAL = ["./manifest.json", "./icon-192.png", "./icon-512.png"];
 self.addEventListener("install", event => {
