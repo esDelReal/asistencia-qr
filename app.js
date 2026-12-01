@@ -16,7 +16,7 @@ async function seFetch(action,opts={}){
   return r;
 }
 function seCerrar(mensaje='Sesión cerrada. Los pendientes se conservan.'){
-  seBloqueado=true;seSesion=null;datosInicialesListos=false;
+  seBloqueado=true;seSesion=null;datosInicialesListos=false;bufferLector='';COLA_LECTOR.length=0;for(const dialog of document.querySelectorAll('dialog[open]'))dialog.dispatchEvent(new Event('cancel',{cancelable:true}));seModoAlta(false);
   try{localStorage.removeItem(SE_CLAVE);}catch(_){}
   document.querySelector('main.app').hidden=true;document.getElementById('seAcceso').hidden=false;document.getElementById('seMensaje').textContent=mensaje;void detenerCamara();
 }
@@ -30,6 +30,7 @@ async function seAbrir(s){
     await iniciarAplicacion();
   }finally{seInicioEnCurso=false;}
 }
+function seModoAlta(alta){const f=document.getElementById('seForm');f.elements.nombre.closest('label').hidden=!alta;f.elements.nombre.required=alta;document.getElementById('seLogin').hidden=alta;document.getElementById('seAlta').hidden=!alta;document.getElementById('seCambiar').textContent=alta?'Ya tengo cuenta':'Registrar usuario nuevo';}
 function seInicio(){
   registrarServiceWorker();
   try {seDispositivo=localStorage.getItem('seDispositivo')||Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');localStorage.setItem('seDispositivo',seDispositivo);}catch(e){document.getElementById('seMensaje').textContent='Almacenamiento local no disponible';return;}
@@ -41,10 +42,11 @@ function seInicio(){
       const r=await sePeticion({action,usuario:f.elements.usuario.value.trim(),nombre:f.elements.nombre.value.trim(),pin,dispositivo:seDispositivo},c.signal);
       if(!r.ok)throw new Error('HTTP '+r.status);
       const d=await r.json();m.textContent=d.mensaje||'';
-      if(action==='login'&&d.ok){const s={token:d.token,exp:Number(d.exp),rol:d.rol,dispositivo:seDispositivo};if(!seValida(s))throw new Error('Respuesta de sesión inválida');localStorage.setItem(SE_CLAVE,JSON.stringify(s));await seAbrir(s);}
+      if(action==='login'&&d.ok){try{localStorage.setItem('asistenciaQR.usuario',f.elements.usuario.value.trim());}catch(_){} seModoAlta(false);const s={token:d.token,exp:Number(d.exp),rol:d.rol,dispositivo:seDispositivo};if(!seValida(s))throw new Error('Respuesta de sesión inválida');localStorage.setItem(SE_CLAVE,JSON.stringify(s));await seAbrir(s);}
     }catch(err){m.textContent=err.name==='AbortError'?'El servidor tardó demasiado. Intenta nuevamente.':'No fue posible iniciar sesión. Verifica conexión y almacenamiento.';}
     finally{clearTimeout(timer);for(const x of f.querySelectorAll('button'))x.disabled=false;}
   });
+  seModoAlta(false);const f=document.getElementById('seForm');try{f.elements.usuario.value=localStorage.getItem('asistenciaQR.usuario')||'';}catch(_){} document.getElementById('seCambiar').onclick=()=>seModoAlta(f.elements.nombre.closest('label').hidden);document.getElementById('cameraButton').addEventListener('click',reanudarEscaneo);
   const lector=document.getElementById('seLector');
   try{seSoloLector=localStorage.getItem('asistenciaQR.lectorHID')==='1';}catch(_){}
   lector.checked=seSoloLector;
@@ -1966,7 +1968,7 @@ function seInicio(){
     async function procesarQR(
       idQR
     ) {
-      if (!seActivo()) return;
+      if (!seActivo() || !datosInicialesListos) return;
 
       /*
        * Evita que el mismo QR sea procesado
@@ -2860,8 +2862,8 @@ function seInicio(){
         return;
       }
       try {
-        const pendientes = await obtenerPendientes();
         revisionConexionEnCurso = true;
+        const pendientes = await obtenerPendientes();
         if (internetReal === true && pendientes.length === 0) {
           // Comprobar el backend incluso si Android sigue marcando online.
           // No descargar la lista de alumnos en cada revisión.
