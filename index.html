@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="./estilos.css">
 </head>
 <body>
+  <aside id="seUpdateAviso" hidden role="status" style="padding:10px;text-align:center;background:#e0f2fe;color:#0c4a6e">Actualización disponible. Se aplicará automáticamente fuera del horario de entrada y cuando no haya operaciones en curso.</aside>
   <section id="seAcceso" class="se-acceso"><h1>Asistencia QR · V.SE</h1><p>Acceso exclusivo para operadores autorizados</p><form id="seForm"><label hidden>Nombre completo<input name="nombre" maxlength="100" autocomplete="name"></label><label>Usuario<input name="usuario" required maxlength="40" autocomplete="username"></label><label>PIN de seis dígitos<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="current-password"></label><button id="seLogin" type="submit" value="login">Iniciar sesión</button><button id="seAlta" type="submit" value="alta" hidden>Solicitar acceso</button><button id="seCambiar" type="button">Registrar usuario nuevo</button></form><p id="seMensaje" role="status"></p></section><main class="app" hidden>
     <header class="header"><div class="header-row">
       <div><h1 class="title">Secundaria N° 101 "Ludwig Van Beethoven"</h1><p class="subtitle">Control de Asistencia</p></div>
