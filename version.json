@@ -1,0 +1,12 @@
+{
+  "build": "vse-auto-1",
+  "sha256": {
+    "index.html": "6354dbf61117ca00be499250f1eb04fe452ab696035bcf8938bf33e490648182",
+    "estilos.css": "db1ee8b66f185bfeb0e23ea74a1d2c02abd7b952b8314cd74f55c07825704c97",
+    "app.js": "8db53700937ba6d7e6869adf2c9a4a6b14d9ea98bf219e4ef30c42756148fd02",
+    "lib/html5-qrcode.mim.js": "c8bef6aa77895cd3b1b766483f265c4fcb742bf6e4a31aa0ab335e8884f1f720",
+    "manifest.json": "632a2f269f2dbbb411ae5e5df90d67ef6015ee3435ce0421d57e272126d2b0b1",
+    "icon-192.png": "113b432a68d1545b2cb63b002c2ea6b35933b45e490e4b5b4408522d8b080adb",
+    "icon-512.png": "9abfcda6973ef6d6cdb5e6b20bd21cd0f9cdc754c143d43f24fd2ab784cd1f29"
+  }
+}
