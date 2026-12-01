@@ -1,26 +1,57 @@
 let seSesion=null, seDispositivo='', seBloqueado=false;
-let seSoloLector=false;
+let seSoloLector=false, seInicioEnCurso=false;
+const SE_CLAVE='asistenciaQR.sesion.v1';
 function seFinSemana(){const dia=new Date().getDay();return dia===0||dia===6;}
 function seActivo(){return !seBloqueado && !!seSesion && Date.now()<seSesion.exp && (seSesion.rol==='MASTER'||!seFinSemana());}
+function seValida(s){return s && typeof s.token==='string' && s.token.length===72 && Number.isFinite(s.exp) && s.exp>Date.now() && s.exp<=Date.now()+43200000 && ['MASTER','OPERADOR'].includes(s.rol) && s.dispositivo===seDispositivo;}
 async function sePeticion(p,signal){return fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify(p),cache:'no-store',signal});}
 async function seFetch(action,opts={}){
   if(!seActivo()) throw new Error('Sesión no activa');
-  const r=await sePeticion({action,datos:opts.datos,token:seSesion.token,dispositivo:seDispositivo},opts.signal);
-  const d=await r.clone().json(); if(d.auth===false){seCerrar();throw new Error('Acceso revocado');} return r;
+  const ses=seSesion;
+  const r=await sePeticion({action,datos:opts.datos,token:ses.token,dispositivo:seDispositivo},opts.signal);
+  if(!r.ok) throw new Error('HTTP '+r.status);
+  const d=await r.clone().json();
+  if(d.auth===false){if(seSesion===ses)seCerrar(d.mensaje||'Acceso revocado');throw new Error('Acceso no autorizado');}
+  if(!d.ok && d.mensaje==='Error de servicio') throw new Error(d.mensaje);
+  return r;
 }
-function seCerrar(){seBloqueado=true;seSesion=null;document.querySelector('main.app').hidden=true;document.getElementById('seAcceso').hidden=false;document.getElementById('seMensaje').textContent='Sesión cerrada. Los pendientes se conservan.';void detenerCamara();}
+function seCerrar(mensaje='Sesión cerrada. Los pendientes se conservan.'){
+  seBloqueado=true;seSesion=null;datosInicialesListos=false;
+  try{localStorage.removeItem(SE_CLAVE);}catch(_){}
+  document.querySelector('main.app').hidden=true;document.getElementById('seAcceso').hidden=false;document.getElementById('seMensaje').textContent=mensaje;void detenerCamara();
+}
+async function seAbrir(s){
+  if(seInicioEnCurso)return;
+  seInicioEnCurso=true;
+  try{
+    seSesion=s;seBloqueado=false;
+    document.getElementById('seRol').textContent=s.rol==='MASTER'?(seFinSemana()?'MASTER · Pruebas no oficiales':'MASTER'):'OPERADOR';
+    document.getElementById('seAcceso').hidden=true;document.querySelector('main.app').hidden=false;
+    await iniciarAplicacion();
+  }finally{seInicioEnCurso=false;}
+}
 function seInicio(){
   registrarServiceWorker();
-  try {seDispositivo=localStorage.getItem('seDispositivo')||Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');localStorage.setItem('seDispositivo',seDispositivo);}catch(e){document.getElementById('seMensaje').textContent='Almacenamiento seguro no disponible';return;}
+  try {seDispositivo=localStorage.getItem('seDispositivo')||Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');localStorage.setItem('seDispositivo',seDispositivo);}catch(e){document.getElementById('seMensaje').textContent='Almacenamiento local no disponible';return;}
   document.getElementById('seForm').addEventListener('submit',async e=>{
-    e.preventDefault(); const f=e.currentTarget, b=e.submitter, m=document.getElementById('seMensaje');if(!b)return;const action=b.value; const pin=f.elements.pin.value;f.elements.pin.value='';
+    e.preventDefault();const f=e.currentTarget,b=e.submitter,m=document.getElementById('seMensaje');if(!b||seInicioEnCurso)return;const action=b.value,pin=f.elements.pin.value;f.elements.pin.value='';
     for(const x of f.querySelectorAll('button'))x.disabled=true;
-    try {const r=await sePeticion({action,usuario:f.elements.usuario.value.trim(),nombre:f.elements.nombre.value.trim(),pin,dispositivo:seDispositivo},AbortSignal.timeout?AbortSignal.timeout(15000):undefined);const d=await r.json();m.textContent=d.mensaje||'';if(action==='login'&&d.ok&&d.token&&Number(d.exp)>Date.now()){seSesion=d;seBloqueado=false;document.getElementById('seRol').textContent=d.rol==='MASTER'?(seFinSemana()?'MASTER · Pruebas no oficiales':'MASTER'):'OPERADOR';document.getElementById('seAcceso').hidden=true;document.querySelector('main.app').hidden=false;await iniciarAplicacion();}}
-    catch(err){m.textContent='No fue posible conectar con el servidor.';}finally{for(const x of f.querySelectorAll('button'))x.disabled=false;}
+    const c=new AbortController(), timer=setTimeout(()=>c.abort(),45000);
+    try{
+      const r=await sePeticion({action,usuario:f.elements.usuario.value.trim(),nombre:f.elements.nombre.value.trim(),pin,dispositivo:seDispositivo},c.signal);
+      if(!r.ok)throw new Error('HTTP '+r.status);
+      const d=await r.json();m.textContent=d.mensaje||'';
+      if(action==='login'&&d.ok){const s={token:d.token,exp:Number(d.exp),rol:d.rol,dispositivo:seDispositivo};if(!seValida(s))throw new Error('Respuesta de sesión inválida');localStorage.setItem(SE_CLAVE,JSON.stringify(s));await seAbrir(s);}
+    }catch(err){m.textContent=err.name==='AbortError'?'El servidor tardó demasiado. Intenta nuevamente.':'No fue posible iniciar sesión. Verifica conexión y almacenamiento.';}
+    finally{clearTimeout(timer);for(const x of f.querySelectorAll('button'))x.disabled=false;}
   });
-  document.getElementById('seLector').onchange=async e=>{seSoloLector=e.target.checked; if(seSoloLector){await detenerCamara();document.getElementById('cameraStatus').textContent='Lector HID activo · cámara apagada';}else if(seActivo()) await iniciarCamara();};
-  document.getElementById('seSalir').onclick=()=>{seCerrar();location.reload();};
-  setInterval(()=>{if(seSesion&&!seActivo())seCerrar();},1000);
+  const lector=document.getElementById('seLector');
+  try{seSoloLector=localStorage.getItem('asistenciaQR.lectorHID')==='1';}catch(_){}
+  lector.checked=seSoloLector;
+  lector.onchange=async e=>{seSoloLector=e.target.checked;try{localStorage.setItem('asistenciaQR.lectorHID',seSoloLector?'1':'0');}catch(_){}if(seSoloLector){await detenerCamara();document.getElementById('cameraStatus').textContent='Lector HID activo · cámara apagada';}else if(seActivo())await iniciarCamara();};
+  document.getElementById('seSalir').onclick=async()=>{const s=seSesion;seCerrar();if(s&&navigator.onLine){const c=new AbortController(),t=setTimeout(()=>c.abort(),15000);try{const r=await sePeticion({action:'logout',token:s.token,dispositivo:seDispositivo},c.signal);const d=await r.json();if(!d.ok)throw new Error('No confirmado');}catch(_){document.getElementById('seMensaje').textContent='Sesión local cerrada. Revocación remota no confirmada.';}finally{clearTimeout(t);}}};
+  setInterval(()=>{if(seSesion&&!seActivo())seCerrar('Sesión vencida o fuera de horario. Los pendientes se conservan.');},1000);
+  try{const s=JSON.parse(localStorage.getItem(SE_CLAVE)||'null');if(seValida(s)&&(s.rol==='MASTER'||!seFinSemana()))void seAbrir(s);else localStorage.removeItem(SE_CLAVE);}catch(_){try{localStorage.removeItem(SE_CLAVE);}catch(__){}}
 }
 /* =====================================================
        CONFIGURACIÓN
@@ -115,7 +146,7 @@ function seInicio(){
      * se guarda automáticamente en el dispositivo.
      */
 
-    const TIMEOUT_RED = 18000; // margen para redes móviles lentas y Apps Script
+    const TIMEOUT_RED = 30000; // margen para redes móviles lentas y Apps Script
 
 
     /* Cada cuánto se vuelve a descargar la lista de alumnos. */
@@ -949,8 +980,9 @@ function seInicio(){
 
 
           actualizarConexion();
-
+          return true;
         }
+        return false;
 
       }
       catch(error) {
@@ -1633,6 +1665,7 @@ function seInicio(){
          GUARDAR
          ========================================== */
 
+      if (!seActivo()) return;
       const registro = {
 
         idQR:
@@ -2140,7 +2173,7 @@ function seInicio(){
           boton.textContent = "Sincronizando " + pendientes.length + "...";
         }
         for (const asistencia of pendientes) {
-          if (!navigator.onLine) { errorDeRed = true; break; }
+          if (!navigator.onLine || !seActivo()) { errorDeRed = true; break; }
           
           const controller = new AbortController();
           const timeout = setTimeout(() => controller.abort(), TIMEOUT_RED);
@@ -2798,13 +2831,11 @@ function seInicio(){
           !ultimaCargaAlumnos ||
           Date.now() - ultimaCargaAlumnos > INTERVALO_CARGA_ALUMNOS
         ) {
-          await cargarAlumnos();
-          ultimaCargaAlumnos = Date.now();
+          if (await cargarAlumnos()) ultimaCargaAlumnos = Date.now();
         }
         // La lista local ya se había habilitado al abrir IndexedDB.
         // La sincronización se hace aunque la consulta de alumnos falle.
         await sincronizarPendientes();
-        await actualizarResumenAsistencia();
         await actualizarPendientes();
       } catch(error) {
         console.warn("La actualización en segundo plano no terminó:", error);
@@ -2898,15 +2929,7 @@ function seInicio(){
           "error"
         );
 
-        try {
-          await iniciarCamara();
-        }
-        catch(errorCamara) {
-          console.error(
-            "No se pudo iniciar la cámara:",
-            errorCamara
-          );
-        }
+        await detenerCamara();
 
       }
 
@@ -2940,7 +2963,7 @@ async function refrescarContadoresLocales() {
   const activos = (await obtenerTodosLosAlumnos()).filter(a => normalizarActivo(a.activo) === true);
   const activosIds = new Set(activos.map(a => a.idQR));
   for (const a of locales) {
-    if (a.fecha !== hoy || (r && a.estado === "sincronizada")) continue;
+    if (a.fecha !== hoy) continue;
     if (a.idQR === 'SINCREDENCIAL-HOMBRE' || a.idQR === 'SINCREDENCIAL-MUJER') {
       if (a.evento && eventos.has(a.evento)) continue;
       if (a.evento) eventos.add(a.evento);
