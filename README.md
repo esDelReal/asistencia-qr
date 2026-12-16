@@ -30,6 +30,13 @@ exija, seguir estos pasos en **script.google.com** con el código de
    Versión nueva > Implementar** (así se conserva la misma URL).
 4. Probar: sin `&token=` debe responder `{"ok":false,"mensaje":"No autorizado"}`.
 
+El valor real del token solo vive en las propiedades del script en
+**script.google.com**; nunca debe escribirse en este repositorio
+(en `validar-token.js` solo va el marcador `PEGA_AQUI_TU_TOKEN`).
+Si un token llegó a publicarse aquí, hay que cambiarlo por uno
+nuevo en la Apps Script, porque queda visible en el historial de
+git aunque se borre del archivo.
+
 ## Cómo funciona el registro offline
 
 Si el servidor no responde, la asistencia se guarda en IndexedDB con
