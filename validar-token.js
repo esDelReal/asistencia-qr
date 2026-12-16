@@ -7,8 +7,14 @@
  *
  * Pasos:
  *
- * 1. Ejecutar configurarToken() una sola vez
- *    (guarda el token en las propiedades del script).
+ * 1. Escribir el valor real del token solo dentro de
+ *    script.google.com, en configurarToken(), y ejecutarla
+ *    una sola vez (guarda el token en las propiedades del
+ *    script). El valor real nunca debe escribirse en este
+ *    repositorio: aquí solo va el marcador de posición.
+ *    Si un token llegó a publicarse en el repo, hay que
+ *    cambiarlo por uno nuevo en la Apps Script, porque
+ *    queda visible en el historial de git.
  *
  * 2. Pegar validarToken(e) y llamarlo como primera
  *    línea de tu doGet(e), antes de cualquier lógica.
@@ -22,7 +28,7 @@
 function configurarToken() {
   PropertiesService.getScriptProperties().setProperty(
     "TOKEN",
-    "qr-asistencia-7f3c9b21e84d4a6c9f05b2d7e1a3c8f4"
+    "PEGA_AQUI_TU_TOKEN"
   );
 }
 
